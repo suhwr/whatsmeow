@@ -86,6 +86,10 @@ func (cli *Client) deleteIdentityChangeState(ctx context.Context, from types.JID
 	}
 	users = slices.Compact(users)
 	for _, user := range users {
+		if tracker := cli.getSKDMTracker(); tracker != nil {
+			// New identity: the user's devices no longer have our sender keys.
+			tracker.forgetUser(user)
+		}
 		if err := cli.Store.Identities.DeleteAllIdentities(ctx, user); err != nil {
 			cli.Log.Warnf("Failed to delete identities for %s after identity change from %s: %v", user, from, err)
 		}

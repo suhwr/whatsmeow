@@ -801,6 +801,10 @@ type nodeExtraParams struct {
 	additionalNodes *[]waBinary.Node
 	addressingMode  types.AddressingMode
 	peerRecipientPN types.JID
+	// skdmFilter, when set (group sends with TrackSenderKeyDistribution),
+	// selects the devices the sender key distribution message is encrypted
+	// for. The full device list is still used for the participant hash.
+	skdmFilter func([]types.JID) []types.JID
 }
 
 func (cli *Client) sendGroup(
@@ -842,6 +846,14 @@ func (cli *Client) sendGroup(
 		return "", nil, fmt.Errorf("failed to marshal sender key distribution message to send %s to %s: %w", id, to, err)
 	}
 
+	tracker := cli.getSKDMTracker()
+	skdmKey := skdmKeyID(signalSKDMessage.ID(), signalSKDMessage.SignatureKey().Serialize())
+	if tracker != nil {
+		extraParams.skdmFilter = func(devices []types.JID) []types.JID {
+			return tracker.needing(to, skdmKey, devices)
+		}
+	}
+
 	cipher := groups.NewGroupCipher(builder, senderKeyName, cli.Store)
 	encrypted, err := cipher.Encrypt(ctx, padMessage(plaintext))
 	if err != nil {
@@ -855,6 +867,18 @@ func (cli *Client) sendGroup(
 	)
 	if err != nil {
 		return "", nil, err
+	}
+
+	var skdmSentTo []types.JID
+	if tracker != nil {
+		if children := node.GetChildren(); len(children) > 0 && children[0].Tag == "participants" {
+			skdmSentTo = participantNodeJIDs(children[0])
+			if len(skdmSentTo) == 0 {
+				// Every device already has this sender key: send only the skmsg,
+				// like WhatsApp Web, instead of an empty <participants/>.
+				node.Content = children[1:]
+			}
+		}
 	}
 
 	phash := participantListHashV2(allDevices)
@@ -877,6 +901,9 @@ func (cli *Client) sendGroup(
 	timings.Send = time.Since(start)
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to send message node: %w", err)
+	}
+	if tracker != nil {
+		tracker.markSent(to, skdmKey, skdmSentTo)
 	}
 	return phash, data, nil
 }
@@ -1343,9 +1370,13 @@ func (cli *Client) prepareMessageNode(
 		encAttrs["decrypt-fail"] = string(events.DecryptFailHide)
 	}
 
+	encryptFor := allDevices
+	if extraParams.skdmFilter != nil {
+		encryptFor = extraParams.skdmFilter(allDevices)
+	}
 	start = time.Now()
 	participantNodes, includeIdentity, err := cli.encryptMessageForDevices(
-		ctx, allDevices, id, plaintext, dsmPlaintext, encAttrs,
+		ctx, encryptFor, id, plaintext, dsmPlaintext, encAttrs,
 	)
 	timings.PeerEncrypt = time.Since(start)
 	if err != nil {

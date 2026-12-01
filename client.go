@@ -139,8 +139,16 @@ type Client struct {
 	AppStateDebugLogs           bool
 
 	AutomaticMessageRerequestFromPhone bool
-	pendingPhoneRerequests             map[types.MessageID]context.CancelFunc
-	pendingPhoneRerequestsLock         sync.RWMutex
+
+	// TrackSenderKeyDistribution makes group sends encrypt the sender key
+	// distribution message only for devices that have not received the
+	// current sender key yet (like WhatsApp Web), instead of for every
+	// participant device on every message. See skdm_tracker.go.
+	TrackSenderKeyDistribution bool
+	skdmTracker                *skdmTracker
+	skdmTrackerOnce            sync.Once
+	pendingPhoneRerequests     map[types.MessageID]context.CancelFunc
+	pendingPhoneRerequestsLock sync.RWMutex
 
 	appStateProc     *appstate.Processor
 	appStateSyncLock sync.Mutex

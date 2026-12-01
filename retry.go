@@ -256,6 +256,14 @@ func (cli *Client) handleRetryReceipt(ctx context.Context, receipt *events.Recei
 	if cli.isShadow() && receipt.IsGroup {
 		return ErrShadowGroupUnsupported
 	}
+	if receipt.IsGroup {
+		// The device could not decrypt our skmsg, so it may lack the sender
+		// key: the retry below re-sends it, and the next message includes
+		// the SKDM for this device again.
+		if tracker := cli.getSKDMTracker(); tracker != nil {
+			tracker.forgetDevice(receipt.Chat, receipt.Sender)
+		}
+	}
 	retryChild, ok := node.GetOptionalChildByTag("retry")
 	if !ok {
 		return &ElementMissingError{Tag: "retry", In: "retry receipt"}
