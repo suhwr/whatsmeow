@@ -158,15 +158,6 @@ func (t *skdmTracker) forgetUser(user string) {
 	}
 }
 
-// forgetGroup drops everything known about group.
-func (t *skdmTracker) forgetGroup(group types.JID) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if st, ok := t.groups[group]; ok {
-		t.removeLocked(st)
-	}
-}
-
 func (cli *Client) getSKDMTracker() *skdmTracker {
 	if cli == nil || !cli.TrackSenderKeyDistribution {
 		return nil

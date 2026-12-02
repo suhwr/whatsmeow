@@ -109,7 +109,8 @@ func TestGetSKDMTrackerDisabledByDefault(t *testing.T) {
 		t.Fatal("tracking must be opt-in")
 	}
 	cli.TrackSenderKeyDistribution = true
-	if cli.getSKDMTracker() == nil || cli.getSKDMTracker() != cli.getSKDMTracker() {
+	first := cli.getSKDMTracker()
+	if first == nil || cli.getSKDMTracker() != first {
 		t.Fatal("enabled client should have one tracker")
 	}
 }
